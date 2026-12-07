@@ -1,0 +1,14 @@
+<#
+.SYNOPSIS
+  Checks that this machine can run the Warudo environment harness.
+.EXAMPLE
+  pwsh tools/doctor.ps1
+#>
+#Requires -Version 7.3
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Push-Location $root
+try {
+    python -I .claude/skills/warudo-env-production/scripts/harness_env.py
+    exit $LASTEXITCODE
+} finally { Pop-Location }

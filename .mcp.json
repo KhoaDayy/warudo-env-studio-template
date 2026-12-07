@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "unity-mcp": {
+      "type": "http",
+      "url": "${UNITY_MCP_URL:-http://127.0.0.1:8080/mcp}"
+    },
+    "warudo": {
+      "type": "stdio",
+      "command": "cmd",
+      "args": [
+        "/c",
+        "npx",
+        "-y",
+        "warudo-mcp-server@0.4.0"
+      ]
+    }
+  }
+}

@@ -9,9 +9,9 @@
       "mcp__unity-mcp",
       "mcp__warudo",
       "Bash(python -I .claude/skills/warudo-env-production/scripts/*)",
+      "Bash(uv run --no-project python -I .claude/skills/warudo-env-production/scripts/*)",
       "Read(./EnvJobs/**)",
-      "Edit(./EnvJobs/**)",
-      "Write(./EnvJobs/**)"
+      "Edit(./EnvJobs/**)"
     ],
     "deny": [
       "mcp__blender__generate_3d"

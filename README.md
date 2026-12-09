@@ -26,6 +26,15 @@ Every stage is captured from a fixed camera rig, audited and scored by an **inde
 next stage starts. Failed gates get targeted fix rounds; passed gates advance automatically. The run stops only for
 real blockers (Unity or Warudo not reachable, a gate that cannot pass, a decision that needs you).
 
+### The workflow on a real job
+
+![The workflow stage by stage on the MoonlitReadingNook job](docs/media/workflow.gif)
+
+Each step shows what the stage did, the reviewer score of its first and its passing round (failed rounds went back
+for a fix) and the fixed-camera capture. The frames are the real captures and verdicts of the MoonlitReadingNook job (an
+earlier harness version, profile `standard`, art + tech reviewers); the grey capsule is the editor-only avatar
+stand-in. Full quality: [docs/media/workflow.mp4](docs/media/workflow.mp4) (20 s, 1280x720, edited with Remotion).
+
 ## Contents
 
 - [How it works](#how-it-works)

@@ -9,6 +9,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
-    python -I .claude/skills/warudo-env-production/scripts/harness_env.py
+    $envCheck = '.claude/skills/warudo-env-production/scripts/harness_env.py'
+    if (Get-Command uv -ErrorAction SilentlyContinue) { uv run --no-project python -I $envCheck } else { python -I $envCheck }
     exit $LASTEXITCODE
 } finally { Pop-Location }

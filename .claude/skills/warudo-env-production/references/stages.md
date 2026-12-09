@@ -1,26 +1,19 @@
 # Stage specifications
 
-Every stage agent receives: JOB (paths, profile, budgets), its STAGE id, and this file. Paths below are relative to
-the job dir `<project>/EnvJobs/<envName>/` unless they start with `Assets/`. `H(action,{...})` means the MCP tool
-`env_harness` (unity-mcp) with `args` including `jobDir`.
+Agents read their part through `python -I scripts/spec.py <stage> --for build|review|close|section` (each output stays
+under ~4 KB; hooks replace bigger output). Paths are relative to the job dir `<project>/EnvJobs/<envName>/` unless they
+start with `Assets/`. `H(action,{...})` means the MCP tool `env_harness` (unity-mcp) with `args` including `jobDir`.
 
-Carry-over: read earlier stages through `python -I scripts/state.py <jobDir> get-stage <id>` and the ledger in
-`reviews/issue_ledger.json`. Fix defects assigned to this stage and report the proposed resolutions.
-
-Before each stage, create a scene snapshot. Back up all affected materials, textures, prefabs, meshes, shaders, settings
-and their `.meta` files under `snapshots/<id>_assets/`, outside `Assets/`. A manifest maps each backup to its original
-path and records assets that did not exist yet. Update the backup before touching additional files. A snapshot is complete
-when it can restore the saved scene and asset bytes/metadata together, including removing job-created additions.
-Preflight backs up files before updating an existing job. For a new job, take the first scene snapshot after initialization.
-
-Save a scene-and-asset snapshot of every reviewed round. Use the fixed view rig, record capture conditions, capture all
-views, and run the technical audit. Use [review-protocol.md](review-protocol.md) for the request, review and fix loop.
-Use [mcp-playbook.md](mcp-playbook.md) for Unity calls and keep the scene writer exclusive.
+Snapshots, rounds and handoff follow [contracts.md](contracts.md): the closer of each stage saves `ckpt-<stage>` (scene via
+`H("snapshot")`, mod-folder assets via `scripts/snapshot.py`, content-addressed so unchanged files cost nothing), and
+that checkpoint is the next stage's entry state. Each reviewed round saves `<stage>-rNN` the same way. `scripts/gate.py`
+runs the capture precheck, writes the review request, applies verdicts to the ledger and records the checkpoint.
+Carry-over: `gate.py status <job>` and `gate.py open-items <job> --owner <stage>`; never read state.json whole.
 
 ---
 
 ## 0. preflight  (single agent, no scene changes except init)
-- Resume: `python -I scripts/state.py <jobDir> completed` -> completed stages. All state reads/writes go through `scripts/state.py` (atomic, keeps .bak); never hand-edit `state.json`.
+- Resume: `python -I scripts/gate.py status <jobDir>` -> completed stages and scores. State writes go through `scripts/state.py` / `gate.py close` (atomic, keep .bak); never hand-edit `state.json`.
 - Unity reachable (`mcpforunity://editor/state`), `project/info`: `renderPipeline == "BuiltIn"`, `unityVersion 2021.3.45f2`,
   `app.warudo.modtool` and `com.coplaydev.unity-mcp` in `Packages/manifest.json`. The project is this repository; the
   user opens it in Unity and starts the MCP for Unity server (MCP for Unity window -> Start Server). If the bridge is
@@ -31,7 +24,7 @@ Use [mcp-playbook.md](mcp-playbook.md) for Unity calls and keep the scene writer
   job root `ENV_<envName>` with groups Blockout/Shell/Props/Foliage/Lighting/VFX/Probes. Refuses foreign folders.
 - Tool discovery: list `mcpforunity://custom-tools`; activate needed groups once (`manage_tools activate`
   `scripting_ext` for execute_code, `vfx`, `probuilder` if listed). Blender headless path; Warudo MCP `warudo_status`.
-- `state.py merge` {envName, profile, brief, project}.
+- `state.py merge` {envName, profile, brief, project}. Save the entry checkpoint `ckpt-preflight` (`H("snapshot")` + `snapshot.py save`).
 
 ## 1. art_direction  (visual)
 Claude sets the creative direction. Codex prepares the art files and reference board. Close this gate before production asset sourcing.
@@ -39,7 +32,8 @@ Claude sets the creative direction. Codex prepares the art files and reference b
   / painterly), wear level, palette (5-7 hex with roles + value range), material vocabulary (e.g. oiled oak, lime
   plaster, linen, brass), lighting key (sun angle, colour temperature K, contrast ratio, practicals), density and
   storytelling, camera plan for Warudo (avatar standing at avatarSpot, framings: front 2.6 m, wide 5.5 m, +-35 deg),
-  what must stay clear behind the avatar's head, forbidden looks.
+  what must stay clear behind the avatar's head, forbidden looks. Views through windows are modelled exteriors (facades,
+  trees, street, depth layers) with a procedural mod-local sky, not a photo HDRI, unless the brief asks otherwise.
 - `art/style.json`: {palette[], realism, wear, texelDensityPxPerM, maxHeroTris, maxPropTris, textureRes,
   materialRules[], lighting{sunElevation, sunAzimuth, kelvin, ambient}, roomDims or siteDims (m)}.
 - `art/asset_plan.json`: items [{key, category, description, qty, targetSize_m{h|longest}, priority hero|secondary|filler,
@@ -63,8 +57,11 @@ selection_board vs reference_board; rejected items loop back within the profile'
 - Per asset (parallel chunks of preflight.parallelBlender: 1 if free RAM < 4 GB, 2 if < 8 GB, else 3): `assets.py ph-get` / `sf-get` (or Blender MCP `import_asset` +
   export, serialized) into `staging/<id>/src`; `blender -b --factory-startup --python scripts/normalize_asset.py --
   --input <file> --out staging/<id>/out --id <id> --target-height <h> --max-tris <budget> --max-tex <res>`.
-  Read `preview.png`; check `size_m` vs plan, tris, maps found. Procedural items: write a bmesh script or ProBuilder
-  spec, produce the same manifest layout.
+  Read `preview.png`; check `size_m` vs plan, tris, maps found.
+- Procedural items: headless Blender bmesh script + normalize_asset.py (default). Optional `modeler:"sculta"`: write
+  `staging/<id>/src/<id>.sculta` (front faces -Y, base on z=0, `mat()` + `smooth()` + `unwrap()` per part) and build it with
+  `scripts/sculta_build.py build` (lint, strict eval, preview, Y-up OBJ + .mtl, same manifest, `provenance.json`); Blender
+  stays the fallback for organic shapes, cloth and baked textures. Sculta colours are factors: texture sets go on in Unity.
 - Unity (single agent): `H("import_model",{assetId, manifest, maxTextureSize})` for each (pivot bottom-centre, front
   +Z, Standard materials, packed MetallicSmoothness, lightmap UVs, static flags), then `H("lineup")` and
   `H("capture",{stage:"normalization", viewSet:"lineup", neutralLight:true, avatarProxy:false})`.
@@ -108,8 +105,11 @@ selection_board vs reference_board; rejected items loop back within the profile'
 - Key: one Directional (sun) Mixed or Baked per art bible angle/Kelvin; interiors add baked area/point practicals.
   `H("ensure_lighting_settings",{lightmapper:"gpu", texelsPerUnit, maxSize})` (Directional mode, one asset in mod folder).
   Light probes (`manage_graphics bake_create_light_probe_group`) where props are not lightmapped, reflection probes
-  (box projection indoors). Bake: `manage_graphics bake_start async` then poll `bake_status`; close Blender/Warudo first
-  if RAM is tight (16 GB machine).
+  (box projection indoors). Bake: `manage_graphics bake_start async` then poll `bake_status`. Before baking check free RAM
+  and VRAM (an earlier job hit GPU and CPU out-of-memory with 2.4 GB headroom); close Blender/Warudo first if tight; if
+  the GPU lightmapper still runs out of memory, switch the mod's LightingSettings to Progressive CPU. Defer the bake below
+  4 GB free RAM; cap the atlas at 512-1024 on a 4 GB GPU; never retry with identical settings; confirm fresh lightmaps,
+  probes and reflection probes after the bake.
 - Capture final-lit (no neutralLight) + gray sheet. Reviewers: value structure (gray sheet), mood vs board, contrast,
   light leaks, lightmap seams/blotches, noise, overexposure (clippedFrac), avatar zone lit (face readable).
 

@@ -28,6 +28,9 @@ namespace EnvHarness
             int maxTexSize = (int?)budget["maxTextureSize"] ?? 4096;
 
             var errors = new List<string>(); var warnings = new List<string>();
+            var knownBudget = new[] { "maxTris", "maxMaterials", "maxRealtimeLights", "maxTextureMB", "maxTextureSize" };
+            foreach (var bp in budget.Properties())   // a misspelt key used to be ignored silently
+                if (!knownBudget.Contains(bp.Name)) warnings.Add("unknown budget key '" + bp.Name + "' ignored (known: " + string.Join(", ", knownBudget) + ")");
             var scene = SceneManager.GetActiveScene();
             string expectedScene = job.modFolder + "/Environment.unity";
             if (scene.path != expectedScene) errors.Add("active scene is '" + scene.path + "', expected " + expectedScene);

@@ -1,46 +1,53 @@
 # Stage handoff and independent review
 
-## Builder handoff
+Agents get their contract from `scripts/spec.py` ([contracts.md](contracts.md) + [stages.md](stages.md) + [review-rubric.md](review-rubric.md));
+this file explains the protocol behind it.
 
-1. Read [stages.md](stages.md), the job's art bible and the current checkpoint. On resume, inspect the partially completed stage against the previous snapshot and report whether you can continue or need to restore.
-2. Capture a pre-stage scene snapshot and asset backup. Build the stage, or apply the smallest requested fixes for this round in rubric priority order. Round 0 is the initial build. Subsequent rounds are limited by `profile.rounds`.
-3. Capture the review evidence, run the audit and save `<jobDir>/reviews/<stage>-rNN-request.json`. Include absolute paths for the sheet, gray sheet, comparison, every per-view image, reference board, art bible, style, manifest and audit, as applicable. Include stage, round, snapshot IDs, producer session/account, and the preceding review request and verdict paths for a fix round. For Warudo include every runtime view, the Unity comparison, and the identity of the fresh `.warudo` actually loaded. Preserve older evidence when rerunning a round. Exclude the builder's self-assessment from the review packet.
-4. Report the request and wait for the supervisor to route the independent verdict. On failure, fix the issues owned by this stage, recapture and report. Apply [profiles.md](profiles.md) on closure. Record the result in `state.json` through `scripts/state.py`, then auto-advance unless a stop rule applies. Builders can report proposed resolutions. Reviewers verify them.
+## Round flow
+
+1. Entry state is the previous stage's checkpoint `ckpt-<stage>`. The builder builds (round 0) or applies the smallest fix for
+   the issues this stage owns (fix rounds, rubric priority order, at most `profile.rounds`).
+2. End of round: snapshot `<stage>-rNN` (scene + assets), capture with the fixed rig, audit, then `gate.py precheck`.
+   Objective failures (missing images, magenta, blocking audit errors) are fixed before handoff; a round that still fails
+   precheck is closed without reviewers and counts as a failed round.
+3. `gate.py request` writes `reviews/<stage>-rNN-request.json`: pointers to sheet, gray sheet, compare, views, manifest,
+   audit and precheck, short summaries, previous request/verdicts in a fix round, producer identity. No tables (they stay in
+   their files) and no builder self-assessment. Requests in an earlier job reached 210 KB; this keeps them near 1-2 KB.
+4. Independent reviewers (never the producer's session or account) write verdicts. The workflow merges them: the score is
+   the mean, pass needs every reviewer at the bar and no blocking issue owned by the stage.
+5. The closer restores the best round if the last one is worse, saves `ckpt-<stage>` and runs `gate.py close`, which applies
+   the kept round's verdicts to the ledger and records the checkpoint in `state.json`.
+
+Refinement stops on pass, at the round limit, after two rounds without improvement, or when a fix round gains less than
+`profile.minGain` with no blocking issue left (earlier jobs spent full review rounds on +0.1 gains).
 
 ## Capture conditions
 
-Record conditions in the manifest or request: rig identity and poses/aim/FOV, view order, framing and avatar proxy, resolution, render mode, lighting mode, exposure, and any time/VFX sampling. Use the same conditions across rounds of one stage, including the same Warudo camera poses and settings across export rounds. Keep stage lighting and material changes visible when those changes are the work under review. If the rig changes, recapture the previous round as well, using its scene and asset snapshot. Preserve its original evidence and label the matched comparison. Resume review after both rounds are comparable.
+The manifest records rig, views, resolution, lighting mode and VFX sampling. Use the same conditions in every round of a stage
+and the same Warudo camera poses across export rounds. `views.json` is frozen after blockout. If the rig must change,
+recapture the previous round on the new rig from its snapshot and label the matched comparison.
 
-## Reviewer work order
+## Reviewer evidence
 
-Use the assigned Codex review session. Read the [rubric](review-rubric.md), [stage spec](stages.md) and [Warudo compatibility](warudo-compat.md). Take the job name, stage, round, profile, evidence, previous verdict and output path from the request. Open **every capture image**, including the individual views, sheets and runtime views. Missing or unreadable evidence leaves the review incomplete. Review shared project files read-only and assess captured evidence without calling Unity, Warudo or Blender or running the harness. Write the verdict under `<jobDir>/reviews/` and report its path and score. Only the designated ledger reviewer also writes the ledger.
+Contact sheets first: `precheck.json`, `sheet.png`, `sheet_gray.png`, `compare.png`. Open single views only to confirm a
+suspected defect, a precheck flag or a ledger item. Earlier reviewers opened 38-77 images each and ran 140-250 turns; every
+opened image stays in the context for the rest of the session. Missing or unreadable required evidence:
+`evidenceComplete=false`. Reviewers are read-only: no Unity, Warudo or Blender calls, no harness.
 
-- **Round 0:** Evaluate the whole stage against the art targets, technical evidence and stage-specific must criteria.
-- **Fix rounds:** Check all previously reported issues, including deferred issues where visible, and record `resolved`, `partially_resolved` or `unresolved`. Compare with the previous captures under identical conditions. Review material regressions and objective defects. A new issue requires a reason explaining why it was absent or invisible before. Preserve accepted artistic choices and keep criterion scores anchored to the preceding verdict. Explain every score change by citing the fix or regression.
-- **Final holistic (xhigh):** Independently judge the complete environment across all criteria using the final Unity and Warudo evidence and the latest technical audit. Revisit every blocking ledger item against actual evidence. A fix-round scope does not apply to this review. Accept export only if the score meets the profile bar, there are no blocking verdict issues and all blocking ledger items are verified resolved. Missing proof or an unresolved blocker requires escalation to the user even when the profile's fix rounds are exhausted.
+- **Round 0:** the whole stage against the art targets, technical evidence and must criteria, plus open ledger items owned
+  by the stage (record them in `issue_checks` by ledger ID).
+- **Fix rounds:** every previous issue as resolved / partially_resolved / unresolved, regressions and objective defects; new
+  issues need a `reason`; scores stay anchored to the previous verdict.
+- **Final holistic (xhigh):** the whole job on final Unity and Warudo evidence, every open blocking ledger item by ID. Export is
+  accepted only at the bar with no blocking verdict issue and no open blocking ledger item; otherwise the user decides.
 
 ## Issue ledger
 
-`<jobDir>/reviews/issue_ledger.json` tracks MAJOR and BLOCKER issues across stages, including deferred issues. Each entry includes:
+`reviews/issue_ledger.json` tracks MAJOR and BLOCKER issues across stages; only `gate.py close` writes it.
 
-```json
-{
-  "issues": [{
-    "id": "L001",
-    "stage_found": "<stage>",
-    "round_found": 0,
-    "owner_stage": "<stage>",
-    "severity": "major",
-    "blocking": true,
-    "root_cause": "<cause>",
-    "summary": "<defect>",
-    "views": ["<view>"],
-    "status": "open",
-    "history": [{"stage": "<stage>", "round": 0, "status": "open", "evidence": "<image or audit evidence>"}]
-  }]
-}
-```
-
-Initialize a missing ledger from all prior verdicts in `reviews/` (including older `*-codex.json` files). Use the latest verdict for each stage to determine unresolved items and retain previous cross-stage deferrals. Use stable IDs and append a history entry for each visible item with the status and evidence observed in this review. Keep all entries, including resolved or reopened items. Only a reviewer may mark an item `resolved`, after verifying it against the kept capture and audit as applicable. Mark `deferred` for an open issue assigned to a later owning stage. Keep `blocking` true for a cross-stage blocker or an issue that materially prevents its owner's acceptance and has relevant final impact. Final acceptance treats any open or deferred `blocking:true` or `severity:blocker` item as blocking. A reviewer can change that classification only with an evidence-backed history entry explaining the change.
-
-Collect parallel review verdicts before giving one designated reviewer the ledger write. That reviewer reconciles all new findings and updates status using the best round that will be kept, so a discarded round's fix cannot resolve an issue. Use an atomic replace. The final holistic reviewer performs the last ledger update and reports the IDs of every blocking item still outstanding.
+- New issues of the kept round get stable IDs (`L001`), matched to existing open items by owner, area, view and cause.
+- An item becomes `resolved` only through a reviewer's `issue_checks` entry naming its ID. Issues owned by a later stage are
+  `deferred` and are checked by that stage's round-0 review; fixes in discarded rounds never resolve anything.
+- Each item keeps its last three history entries (`historyCount` counts the dropped ones).
+- `--require-clear` (export) turns the recorded status into `failed` while any open or deferred item is `blocking:true` or
+  `severity:blocker`.

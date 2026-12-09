@@ -14,8 +14,11 @@ This skill ships inside the project at `.claude/skills/warudo-env-production` (`
 is `.claude/workflows/warudo-env-production.js`. Local tool paths come from:
 
 ```bash
-python -I ${CLAUDE_SKILL_DIR}/scripts/harness_env.py --json
+uv run --no-project python -I ${CLAUDE_SKILL_DIR}/scripts/harness_env.py --json
 ```
+
+Script commands in the references are written as `python -I scripts/...`; run them with the `pythonCmd` that
+`harness_env.py` reports (`uv run --no-project python -I` when uv is installed).
 
 Run `/warudo-env-production` in Claude Code, opened at the project root, with a brief or an existing `envName`:
 
@@ -24,9 +27,18 @@ Run `/warudo-env-production` in Claude Code, opened at the project root, with a 
 ```
 
 Optional arguments: `profile` (`draft`, `standard`, `hero`), `references`, `avatarSpot` (defaults to origin),
-`backend` (`auto`, `codex`, `claude`), `claudeProducerModel`, `claudeReviewerModel`, `exportToWarudo` (defaults to
-true), `launchWarudo` (permission to launch), `stopAfter`, `only`, `author`, `version`, `aoProject` and `codexModel`.
+`backend` (`auto`, `codex`, `claude`), `claudeProducerModel`, `claudeReviewerModel`, `claudeFixReviewerModel`,
+`exportToWarudo` (defaults to true), `launchWarudo` (permission to launch), `stopAfter`, `only`, `change` (a direction
+change for the stages in `only`), `modeler` (`blender` default or optional `sculta`), `author`, `version`, `aoProject` and `codexModel`.
 Reuse `envName` to resume from `EnvJobs/<envName>/state.json`.
+
+## Cost rules
+
+Two earlier jobs used ~1.7B input tokens, almost all of it context re-read by long sessions. The workflow therefore runs
+fresh short agents per round, gives each one only its spec (`scripts/spec.py <stage> --for build|review|close|section`,
+always under 4 KB), keeps bookkeeping in scripts (`gate.py` precheck/request/close/status, `snapshot.py`, `state.py`)
+and reviews contact sheets before single views. Keep it that way when you work outside the workflow: no long single
+session over many stages, no reading whole reference files or `state.json`, no polling a worker one model turn at a time.
 
 ## Operating sequence
 

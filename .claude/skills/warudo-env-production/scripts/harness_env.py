@@ -135,6 +135,25 @@ def find_blender(local: dict) -> str:
     return shutil.which("blender") or ""
 
 
+def find_python_cmd(local: dict) -> str:
+    """How agents run the harness scripts: uv (resolves a real interpreter, ~95 ms vs ~160 ms through the WindowsApps
+    python alias on this kind of machine) with plain python -I as the fallback."""
+    if local.get("pythonCmd"):
+        return local["pythonCmd"]
+    return "uv run --no-project python -I" if shutil.which("uv") else "python -I"
+
+
+def find_sculta(local: dict) -> str:
+    """Command prefix for the optional sculta CLI (procedural modeling when modeler=sculta). Not executed here to keep the check fast."""
+    if local.get("scultaCmd"):
+        return local["scultaCmd"]
+    if os.environ.get("SCULTA_CMD"):
+        return os.environ["SCULTA_CMD"]
+    if shutil.which("sculta"):
+        return "sculta"
+    return "npx -y sculta-3d" if shutil.which("npx") else ""
+
+
 def run(cmd: list[str], timeout: int = 20) -> tuple[int, str]:
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, encoding="utf-8", errors="replace")
@@ -194,7 +213,11 @@ def main() -> int:
         warnings.append("Warudo not found in any Steam library. Export will build the .warudo but cannot install/verify it. Set warudoDir in harness.local.json.")
     blender = find_blender(local)
     if not blender:
-        warnings.append("Blender not found. Normalization needs headless Blender (set blenderExe in harness.local.json).")
+        warnings.append("Blender not found. Normalization needs headless Blender (set blenderExe in harness.local.json); procedural items can use sculta if it is available.")
+    sculta = find_sculta(local)
+    modeler = local.get("modeler", "blender")
+    if modeler == "sculta" and not sculta:
+        warnings.append("modeler=sculta but sculta is not available (needs Node.js/npx or scultaCmd); procedural modeling uses Blender.")
     codex = detect_codex(local)
     backend_pref = local.get("backend", "auto")
     backend = backend_pref if backend_pref in ("claude", "codex") else ("codex" if codex["available"] else "claude")
@@ -214,7 +237,10 @@ def main() -> int:
         "warudoDir": warudo_dir,
         "warudoEnvDir": warudo_env,
         "blenderExe": posix(blender),
+        "scultaCmd": sculta,
+        "modeler": modeler if modeler in ("blender", "sculta") else "blender",
         "python": posix(sys.executable),
+        "pythonCmd": find_python_cmd(local),
         "backend": backend,
         "codex": codex,
         "sketchfabToken": bool(os.environ.get("SKETCHFAB_API_TOKEN")),
@@ -231,6 +257,8 @@ def main() -> int:
         print("  %sUnity       " % mark(unity), unity or "not found")
         print("  %sWarudo      " % mark(warudo_env), warudo_env or "not found")
         print("  %sBlender     " % mark(blender), blender or "not found")
+        print("  %ssculta      " % mark(sculta), sculta or "not found", "(optional; modeler=%s)" % modeler)
+        print("  scripts       ", out["pythonCmd"])
         print("  %sgit-lfs" % mark(git_lfs_ok()))
         print("  backend      ", backend, "(Codex accounts: %d, ao: %s)" % (codex["accounts"], codex["ao"] or "none"))
         print("  %sSketchfab token" % mark(out["sketchfabToken"]), "(optional)")

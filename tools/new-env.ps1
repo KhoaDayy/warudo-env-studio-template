@@ -35,7 +35,8 @@ if ($EnvName -and $EnvName -notmatch '^[A-Za-z][A-Za-z0-9]{1,39}$') { throw 'Env
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
-    python -I .claude/skills/warudo-env-production/scripts/harness_env.py
+    $envCheck = '.claude/skills/warudo-env-production/scripts/harness_env.py'
+    if (Get-Command uv -ErrorAction SilentlyContinue) { uv run --no-project python -I $envCheck } else { python -I $envCheck }
     if ($LASTEXITCODE -ne 0) { throw 'Environment check failed. Fix the PROBLEM lines above, then run again.' }
 
     $a = [ordered]@{ profile = $Profile; backend = $Backend; version = $Version }

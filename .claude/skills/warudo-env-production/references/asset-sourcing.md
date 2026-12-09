@@ -3,7 +3,7 @@
 Order of preference: (1) assets already in the project that fit the art bible (search with `manage_asset search`
 inside the project, copy - never move - into the mod folder), (2) one coherent collection (same Poly Haven
 author/series, same Sketchfab creator pack), (3) individual Poly Haven CC0 models/textures/HDRIs, (4) Sketchfab
-downloadable CC0/CC-BY, (5) procedural/custom (ProBuilder, bmesh script, Blender headless) for architecture,
+downloadable CC0/CC-BY, (5) procedural/custom (ProBuilder, bmesh script, Blender headless; optional sculta via `modeler:"sculta"`) for architecture,
 simple furniture, trims and anything without a good match. Never AI-generated meshes.
 
 Availability check (do this before selecting any Sketchfab asset): Sketchfab is DOWNLOADABLE only if

@@ -4,6 +4,8 @@
   "author": "Your Name",
   "unityExe": "C:/Program Files/Unity/Hub/Editor/2021.3.45f2/Editor/Unity.exe",
   "warudoDir": "D:/SteamLibrary/steamapps/common/Warudo",
+  "modeler": "blender",
+  "scultaCmd": "npx -y sculta-3d",
   "blenderExe": "C:/Program Files/Blender Foundation/Blender 4.2/blender.exe",
   "aoProject": ""
 }

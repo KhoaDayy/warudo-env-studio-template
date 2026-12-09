@@ -26,9 +26,19 @@ namespace EnvHarness
             string dir = job.modFolder + "/Models/" + id; Api.GuardWrite(job, dir);
             Api.EnsureFolder(dir + "/Textures"); Api.EnsureFolder(dir + "/Materials");
 
-            string fbxSrc = Path.Combine(srcDir, (string)man["fbx"]);
-            string fbxDst = dir + "/" + id + ".fbx";
+            // "model" (OBJ from scripts/sculta_build.py) or "fbx" (headless Blender normalize_asset.py)
+            string modelRel = (string)man["model"] ?? (string)man["fbx"];
+            if (string.IsNullOrEmpty(modelRel)) throw new Exception("manifest has neither model nor fbx: " + manPath);
+            string fbxSrc = Path.Combine(srcDir, modelRel);
+            string ext = Path.GetExtension(modelRel).ToLowerInvariant();
+            if (ext != ".fbx" && ext != ".obj") throw new Exception("unsupported model format " + ext + " (fbx or obj)");
+            string fbxDst = dir + "/" + id + ext;
             File.Copy(fbxSrc, fbxDst, true);
+            if (ext == ".obj")
+            {   // keep the .mtl next to the OBJ so usemtl names survive and remap to the Standard materials below
+                string mtlSrc = Path.ChangeExtension(fbxSrc, ".mtl");
+                if (File.Exists(mtlSrc)) File.Copy(mtlSrc, dir + "/" + Path.GetFileName(mtlSrc), true);
+            }
             // textures first, then materials, then the model (importer order lesson: avoid reimport invalidating instances)
             var matDefs = (JArray)man["materials"] ?? new JArray();
             var built = new Dictionary<string, Material>();

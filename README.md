@@ -48,6 +48,7 @@ real blockers (Unity or Warudo not reachable, a gate that cannot pass, a decisio
 | `.claude/skills/warudo-env-production/` | The operating manual the agents follow: stage specs, review rubric, Warudo mod rules, asset sourcing rules and lessons learned. |
 | `Assets/EnvHarness/` | Editor-only C# tool exposed over MCP as `env_harness`: capture, audit, snapshots, model import, layout, lighting and mod build. |
 | `scripts/harness_env.py` | Finds Unity, Warudo (Steam libraries), Blender and Codex on this machine. Nothing machine-specific is hard-coded. |
+| `scripts/gate.py`, `snapshot.py`, `spec.py` | Bookkeeping without a model: capture precheck, review requests, issue ledger, stage checkpoints, job status; content-addressed asset snapshots; per-stage specs under 4 KB. |
 | `.mcp.json` | Project MCP servers: `unity-mcp` (MCP for Unity) and `warudo` (`warudo-mcp-server` from npm). |
 | `EnvJobs/<envName>/` | Everything a job produces outside `Assets/`: state, art bible, captures, reviews, snapshots. |
 
@@ -61,8 +62,9 @@ Each environment becomes its own mod folder, `Assets/<envName>/`, with a single 
 | [Unity Hub](https://unity.com/download) + Unity **2021.3.45f2** | Exact version. The Warudo Mod Tool targets Unity 2021.3. |
 | [Claude Code](https://code.claude.com) | Paid plan. On Pro, turn on **Dynamic workflows** in `/config`. |
 | [Warudo](https://warudo.app) 0.15+ (Steam) | Subscribe to the [MCP Bridge](https://steamcommunity.com/sharedfiles/filedetails/?id=3809919307) Workshop plugin ([warudo-mcp](https://github.com/KhoaDayy/warudo-mcp)), used by the export check. |
-| [Blender](https://www.blender.org/download/) | Headless asset normalization. Tested with 5.2. |
-| Python 3.10+ | Harness scripts (run with `python -I`). |
+| [Blender](https://www.blender.org/download/) | Headless asset normalization and procedural modeling. Tested with 5.2. |
+| *Optional:* [sculta](https://github.com/wrong-nebula/sculta) (`npx -y sculta-3d`, Node.js) | Alternative modeler for hard-surface procedural items with `"modeler":"sculta"` (Blender stays the fallback and normalizes sourced models). Tested with 0.4.6. |
+| [uv](https://docs.astral.sh/uv/) (recommended) + Python 3.10+ | Harness scripts run as `uv run --no-project python -I ...` (falls back to `python -I`); tests with `uv run python -I tests/test_harness.py`. Stdlib only, no packages to install. |
 | Node.js 18+ | Runs the Warudo MCP server through `npx`. |
 | PowerShell 7.3+ | `tools/*.ps1` launch scripts. |
 | Git + [Git LFS](https://git-lfs.com) | Textures, models and lightmaps are stored in LFS. |
@@ -114,7 +116,7 @@ A standard-profile run takes several hours of agent time. Leave Unity and Warudo
 |---|---|---|---|
 | `brief` | `-Brief` | (required for a new job) | What the environment is. Mood, time of day and key props help most. |
 | `envName` | `-EnvName` | from the brief | PascalCase name. Becomes `Assets/<envName>` and the mod name. |
-| `profile` | `-Profile` | `standard` | `draft` (1 fix round, pass 6.5), `standard` (2 rounds, art + tech review, pass 7.5), `hero` (3 rounds, + framing review, pass 8.2). |
+| `profile` | `-Profile` | `standard` | `draft` (1 fix round, pass 6.5, model review only at art direction, assembly, lighting and export), `standard` (2 rounds, art + tech review at critical gates, pass 7.5), `hero` (3 rounds, + framing review everywhere, pass 8.2). See `references/profiles.md`. |
 | `backend` | `-Backend` | `auto` | `auto`, `codex` or `claude`. |
 | `references` | `-References` | none | Image paths or URLs used first for art direction. |
 | `avatarSpot` | | `[0,0,0]` | Where the Warudo character stands (faces +Z). |
@@ -123,14 +125,19 @@ A standard-profile run takes several hours of agent time. Leave Unity and Warudo
 | `exportToWarudo` | `-NoExport` | `true` | Skip the export stage. |
 | `launchWarudo` | `-LaunchWarudo` | `false` | Allow the run to start Warudo itself. |
 | `author`, `version` | `-Author`, `-Version` | `harness.local.json`, `0.1.0` | Mod metadata. |
-| `claudeProducerModel`, `claudeReviewerModel` | | `sonnet`, `opus` | Models for the Claude backend. |
+| `claudeProducerModel`, `claudeReviewerModel`, `claudeFixReviewerModel` | | `sonnet`, `opus`, `sonnet` | Models for the Claude backend. |
+| `modeler` | | `blender` | `blender` or `sculta` for procedural/custom models (also `modeler` in `harness.local.json`). |
+| `change` | | none | A direction change for the stages named in `only` (instead of widening a fix round). |
 
 ## Resuming, redoing and stopping
 
 - **Resume:** run again with the same `envName` (`pwsh tools/new-env.ps1 -EnvName RamenNight`). Stages recorded as
   passed in `EnvJobs/RamenNight/state.json` are skipped.
 - **Redo a stage:** `-Only lighting` (or `"only":["lighting"]`) reruns that stage even if it already passed.
-- **Progress:** `python -I .claude/skills/warudo-env-production/scripts/state.py EnvJobs/RamenNight get`.
+- **Progress:** `uv run --no-project python -I .claude/skills/warudo-env-production/scripts/gate.py status EnvJobs/RamenNight` (stages, scores, open
+  ledger items in about 1 KB).
+- **Same session relaunch:** after a failure, relaunch the workflow in the same Claude Code session without editing it; the
+  runtime replays agents that already finished instead of running them again.
 - **Stop early:** `-StopAfter assembly` for a layout pass you want to check yourself before continuing.
 
 ## Worker backends
@@ -171,8 +178,10 @@ In both backends a reviewer never shares a session with the producer of the work
 
 - **Fixed view rig:** `EnvJobs/<envName>/views.json` is set at blockout. Every round of a stage uses identical capture
   conditions, so rounds can be compared.
-- **Snapshots:** before every stage and fix round the scene **and** every affected asset are backed up, so a
-  stage can be rolled back to its best round.
+- **Snapshots:** every reviewed round and every stage checkpoint saves the scene (`env_harness snapshot`) and the mod
+  folder (`scripts/snapshot.py`, stored once per file content), so a stage can be rolled back to its best round.
+- **Precheck before review:** `gate.py precheck` checks capture files, image statistics and the audit. A round that fails
+  it goes back to the builder without spending reviewers.
 - **Independent review:** art and tech reviewers (plus framing in `hero`) score real captures against
   `references/review-rubric.md` and tag each issue with its owning stage. A stage blocks only on issues it owns.
 - **Issue ledger:** open major issues are tracked across stages in `reviews/issue_ledger.json`. Export is accepted
@@ -184,11 +193,12 @@ In both backends a reviewer never shares a session with the producer of the work
 ## Testing the harness
 
 ```powershell
-python -I tests/test_harness.py
+uv run python -I tests/test_harness.py
 ```
 
-The tests run offline: environment discovery, overrides, state handling, the workflow's syntax and runtime
-constraints, and a scan for machine-specific paths.
+The tests run offline: environment discovery, overrides, state handling, snapshots, the gate and ledger, spec sizes,
+the workflow's syntax and runtime constraints, a simulated run with fake agents (`tests/workflow_sim.mjs`, which also
+bounds the number of agents per run) and a scan for machine-specific paths.
 
 ## Troubleshooting
 

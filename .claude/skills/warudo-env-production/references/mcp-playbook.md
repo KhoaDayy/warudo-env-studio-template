@@ -7,7 +7,7 @@ Load optional groups only when a stage needs them: `manage_tools(action="activat
 
 Round-trip minimisation
 - `env_harness` actions do whole jobs in one call: `place` (a full layout), `import_model`, `pbr_material`,
-  `capture` (all views + sheets + stats), `audit`, `snapshot`/`restore`.
+  `capture` (all views + sheets + stats), `audit`, `snapshot`/`restore` (scene only; assets via `scripts/snapshot.py`).
 - `batch_execute(commands=[{tool, params}...], fail_fast=true)` for <= 25 heterogeneous calls (not transactional).
 - **Code Mode**: `execute_code(action="execute", code="...C# method body returning object...")` for one-off editor
   logic (e.g. set 40 renderers' lightmap scale, query bounds). Usings: System, Linq, UnityEngine, UnityEditor.

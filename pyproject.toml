@@ -1,0 +1,13 @@
+# Python side of the harness: stdlib-only scripts in .claude/skills/warudo-env-production/scripts and the offline tests.
+# uv runs them with a real interpreter (no WindowsApps alias). Blender's own Python runs normalize_asset.py.
+#   uv run python -I tests/test_harness.py
+#   uv run --no-project python -I .claude/skills/warudo-env-production/scripts/harness_env.py
+[project]
+name = "warudo-env-studio-template"
+version = "0.1.0"
+description = "Warudo environment production harness (scripts and tests)"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.uv]
+package = false

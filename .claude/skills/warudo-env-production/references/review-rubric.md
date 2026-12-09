@@ -1,46 +1,25 @@
 # Reviewer rubric
 
-Use the evidence and review scope in [review-protocol.md](review-protocol.md). Judge the overall artistic quality before isolated details. Give each criterion a score from 0 to 10 and a specific note identifying the object, region and view.
+Judge overall artistic quality before details. Score each criterion 0-10 with a note naming the object, region and view.
 
-- Art criteria: `composition`, `lighting`, `color_harmony`, `visual_hierarchy`, `material_quality`, `atmosphere`, `artistic_coherence`. Apply the relevant stage must criteria as well. Consider reference fit, visual cohesion, believable scale, depth and negative space behind the avatar's head.
-- Technical checks: audit errors, budgets, z-fighting, floating or intersecting objects, stretch or tiling, lightmap seams and leaks, missing textures and shaders. Image stats flag frames to inspect: `blackFrac > 0.25`, `clippedFrac > 0.05`, `magentaFrac > 0`.
-- Profile roles: `art` emphasizes visual intent and overall quality. `tech` emphasizes the audit, compatibility and technical defects. `framing` emphasizes Warudo avatar/headroom, negative space, eye-line and foreground clutter. `combined` covers art and tech. Every role opens every capture. Explain when a criterion is inapplicable to the stage.
+- Art: `composition`, `lighting`, `color_harmony`, `visual_hierarchy`, `material_quality`, `atmosphere`,
+  `artistic_coherence`, plus the stage must criteria. Consider reference fit, believable scale, depth and the space behind the avatar's head (judge it against the real
+  head/halo silhouette - the user's avatar head sits at about 1.07-1.37 m - not a height band).
+- Tech: audit errors, budgets, z-fighting, floating or intersecting objects, stretching/tiling, lightmap seams and leaks, missing
+  textures/shaders. `precheck.json` already lists objective flags (`magentaFrac > 0`, `blackFrac > 0.25`, `clippedFrac > 0.05`, missing files).
+- Roles: `art` = visual intent and quality; `tech` = audit, compatibility, defects; `framing` = avatar headroom, negative space,
+  eye-line, foreground clutter; `combined` = art + tech. Say when a criterion does not apply to the stage.
 
-For each issue, infer the root cause using evidence from images or audit. Assign the stage that can fix the cause, such as `assembly` for grounding, `materials` for values or texel density, `shaders` for shader behavior, `lighting` for lights/sky/GI, `vfx` for atmosphere effects, `blockout` for rig or layout, and `export` for packaging and Warudo runtime. Use `export` as the owner for the `warudo_validation` gate. Set `blocking:true` only when the current stage owns the issue and the defect materially affects its acceptance criteria. Defer issues owned elsewhere and exclude them from this stage's score. Minor polish never blocks. The final holistic verdict assesses acceptance across all stages.
+Each issue: infer the root cause from images or audit and set `owner_stage` to the stage that can fix it (`assembly` grounding,
+`materials` values/texel density, `shaders`, `lighting` lights/sky/GI, `vfx`, `blockout` rig/layout, `export` packaging and
+Warudo runtime, also for the `warudo_validation` gate). `blocking:true` only when this stage owns it and it fails its acceptance;
+defer the rest and leave them out of this stage's score. Minor polish never blocks.
 
-Return strict JSON. Use the weighted mean of applicable criteria for `score`, and apply the same criterion weighting throughout a stage. `pass = score >= profile.passScore && !issues.some(issue => issue.blocking)`.
+`score` = weighted mean of applicable criteria (same weights all stage). `pass = score >= passScore && no blocking issue`.
+Fix rounds: previous issue statuses go in `issue_checks`, new issues carry `reason`, `deferred_summary` groups cross-stage issues.
 
-```json
-{
-  "pass": false,
-  "score": 6.5,
-  "verdict": "FAIL",
-  "criteria": [{"name": "composition", "score": 7, "note": "<object, area, view>"}],
-  "issues": [{
-    "severity": "major",
-    "area": "scale",
-    "view": "warudo_front",
-    "evidence": "<visible defect>",
-    "root_cause": "<cause and supporting evidence>",
-    "owner_stage": "assembly",
-    "blocking": true,
-    "fix": "<smallest concrete change>"
-  }],
-  "issue_checks": [],
-  "deferred_summary": {}
-}
-```
-
-In fix rounds, put previous issue statuses and evidence in `issue_checks`. Add `reason` to any new issue. `issues` contains outstanding or new defects. Use `deferred_summary` to group cross-stage issues by owning stage.
-
-Fix priority, with one defect class per round when possible:
-
-1. Empty frame, wrong subject, pink or black rendering.
-2. Scale and proportion.
-3. Framing and composition.
-4. Lighting and value structure.
-5. Materials and texture.
-6. Detail, clutter and noise.
+Fix priority (one defect class per round when possible): 1 empty frame / wrong subject / pink or black; 2 scale and proportion;
+3 framing and composition; 4 lighting and value structure; 5 materials and texture; 6 detail, clutter, noise.
 
 ## Stage must criteria
 

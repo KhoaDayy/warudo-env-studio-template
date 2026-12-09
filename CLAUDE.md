@@ -22,14 +22,17 @@ Read `SKILL.md` before any stage. Without the workflow runtime, run the stages i
 preflight -> art_direction -> asset_research -> normalization -> blockout -> assembly -> materials -> shaders ->
 lighting -> vfx -> optimization -> export (+ Warudo validation) -> report
 
-- Environment check: `python -I .claude/skills/warudo-env-production/scripts/harness_env.py`
-- Job progress: `python -I .claude/skills/warudo-env-production/scripts/state.py EnvJobs/<envName> completed`
+- Environment check: `uv run --no-project python -I .claude/skills/warudo-env-production/scripts/harness_env.py`
+- Job progress: `uv run --no-project python -I .claude/skills/warudo-env-production/scripts/gate.py status EnvJobs/<envName>`
+- Specs for one stage: `uv run --no-project python -I .claude/skills/warudo-env-production/scripts/spec.py <stage> --for build|review|close|section`
+  (reference files over ~5 KB are cut by the context-mode hook; read specs this way)
 - Resume: run the workflow again with the same `envName`; use `only` to redo a stage.
-- Tests: `python -I tests/test_harness.py`
+- Tests: `uv run python -I tests/test_harness.py`
 
 ## Hard rules (full list in SKILL.md)
 - MCP first: Unity through `unity-mcp` (`env_harness`, `batch_execute`, `manage_*`), Warudo through `warudo` MCP,
-  Blender only headless or through a `blender` MCP.
+  Blender only headless or through a `blender` MCP; sculta (`scripts/sculta_build.py`) is an optional modeler
+  (`modeler:"sculta"`).
 - Exactly one agent edits the Unity scene at a time.
 - Write only to `Assets/<envName>`, `Assets/EnvHarness` and `EnvJobs/<envName>`. Do not change project, quality or
   player settings without asking. Take an `env_harness snapshot` and back up affected assets before every stage.

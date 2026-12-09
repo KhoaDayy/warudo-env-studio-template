@@ -18,4 +18,11 @@
   (`scripts/harness_env.py` finds it in the Steam libraries; override with `warudoDir` in `harness.local.json`).
 - Warudo does not hot-reload a loaded environment: reselect/reload the Environment asset. Environment transform in
   Warudo must stay position/rotation 0, scale 1. Warudo scene changes made over MCP are not saved unless the user saves.
+- Export crash seen once: the SDK build died in `PrefabLinkProcessor` with a modal dialog. Back up the scene and LightingData
+  first; the retry that worked excluded `.prefab` entries from the build list (ask the user before changing the build list).
+  The SDK build also leaves linked lighting data behind: restore the verified LightingData after the build.
+- Package size: an earlier job shipped 341 MB, mostly textures. Check the .warudo size in the report; lower texture max
+  sizes in optimization when it is far above what the scene needs.
+- Warudo MCP bridge: use `ws://localhost:5678` (it listens on IPv6 `::1`; `127.0.0.1` is refused). With
+  `launchWarudo`, start it via Steam (`steam://rungameid/2079120`) and poll `warudo_status`; never save the user's scene.
 - Baked point lights do not change when groups are toggled at runtime (time-of-day toggles need separate lightmaps).

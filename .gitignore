@@ -76,6 +76,7 @@ harness.local.json
 .codegraph/
 __pycache__/
 *.pyc
+.venv/
 
 # ---------------------------------------------------------------
 # EnvJobs: keep only the durable production record of each job.

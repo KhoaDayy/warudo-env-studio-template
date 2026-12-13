@@ -1,0 +1,41 @@
+# Offline harness tests (tests/test_harness.py): harness scripts, gate/state/snapshot bookkeeping, spec sizes and the
+# production workflow run against fake agents (node). No Unity, Warudo or Blender is needed, so nothing here checks the
+# C# editor tool in Assets/EnvHarness or a real build.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness:
+    name: harness (${{ matrix.os }}, python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.10" }   # lowest version pyproject.toml allows
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: windows-latest, python: "3.13" }  # the harness runs on Windows next to Unity and Warudo
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22   # without node the workflow simulation tests are skipped, not run
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Run tests
+        run: uv run --locked --python ${{ matrix.python }} python -I tests/test_harness.py

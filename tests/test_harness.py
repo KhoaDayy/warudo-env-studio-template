@@ -302,6 +302,15 @@ class WorkflowSimulationTests(unittest.TestCase):
         self.assertNotIn("lighting review art r0", calls)
         self.assertIn("lighting review art r1", calls)    # round after a precheck failure gets the round-0 panel
 
+    def test_builder_out_of_continuations_is_capped(self):
+        out = self.sim("capped", {"envName": "X", "only": ["lighting"]})
+        builds = [c.split(" [")[0] for c in out["calls"] if c.startswith("lighting build r0")]
+        self.assertEqual(len(builds), 3)                     # first session + MAX_CONTINUES
+        self.assertNotIn("last session", out["prompts"]["lighting build r0 part 1"])
+        self.assertIn("last session", out["prompts"]["lighting build r0 part 2"])
+        self.assertIn("lighting=capped", out["logs"][-1])
+        self.assertFalse(any(c.startswith("lighting review") for c in out["calls"]))
+
 
     def test_blender_is_default_and_sculta_is_optional(self):
         out = self.sim("pass", {"brief": "x", "stopAfter": "normalization"})

@@ -76,7 +76,7 @@ const makeCtx = () => [
 ].filter(Boolean).join('\n')
 
 const RULES = [
-  'RULES (from SKILL.md, non-negotiable):',
+  'RULES:',
   '- MCP first. Use env_harness whole-job actions, batch_execute and Unity Code Mode (execute_code); return only the fields you need. Keep large logs and JSON on disk.',
   '- Preserve the project: write only inside ' + MOD + ', Assets/EnvHarness and the job dir; never delete/overwrite assets this job did not create; never change project/player/quality settings unless the stage spec says so; report every global setting you touch.',
   '- Before writing or modifying any shader, load the shader-art-coding skill if it is installed and hand-port GLSL to BiRP ShaderLab CG/HLSL. Keep shipped shader assets under ' + MOD + '.',
@@ -216,10 +216,10 @@ function stoppedResult() {
   return { status: 'stopped', results }
 }
 
-function stop(st, reason) {
+function stop(st, reason, status = 'failed') {
   STOPPED = true
   log(st.id + ' is open: ' + reason)
-  return results[st.id] = { status: 'failed', summary: reason }
+  return results[st.id] = { status, summary: reason }
 }
 
 const evidence = (st, build) => JSON.stringify({
@@ -250,7 +250,7 @@ function reviewPrompt(st, role, build, round, previous) {
   ].filter(Boolean).join('\n\n')
 }
 
-function buildPrompt(st, round, previous, best, cont) {
+function buildPrompt(st, round, previous, best, cont, last) {
   const label = st.id + '-r' + pad(round)
   return [
     (round === 0 ? 'ROLE: builder for ' : 'ROLE: fixer for ') + st.id + ', round ' + round + '.',
@@ -262,6 +262,7 @@ function buildPrompt(st, round, previous, best, cont) {
     round === 0 ? 'Open ledger items owned by this stage: `' + sc('gate.py') + ' open-items ' + JOB + ' --owner ' + st.id + '`. Fix them as part of the build.' : '',
     previous ? 'Apply the smallest targeted corrections for issues owned by this stage. Previous verdicts: ' + (previous.reviews.map(r => r.actor.resultPath).join(', ') || '(none)') + (previous.precheckFailed ? ' (precheck failed: ' + previous.build.precheck?.file + ')' : '') + '. Previous request: ' + previous.build.request + '. Best round so far: ' + best.round + ' (snapshot ' + best.build.snapshot + ').' : '',
     cont ? 'CONTINUATION: an earlier session of this round stopped to keep its context small. Read its progress note ' + cont + ', check the scene state and continue; do not redo finished steps.' : '',
+    last ? 'This is the last session for this round: no further continuation is available. Finish the round, or return status "blocked" with what is left in summary and progress.' : '',
     'Round contract values: snapshot label "' + label + '"; capture {stage:"' + st.id + '", round:' + round + ', width:' + P.capture[0] + ', height:' + P.capture[1] + (st.captureArgs ? ', ' + st.captureArgs : '') + '}; audit budget ' + JSON.stringify(P.budget) +
       (st.precheck === false ? '; no capture precheck for this stage' : '; precheck: `' + sc('gate.py') + ' precheck ' + JOB + ' ' + st.id + ' ' + round + (st.auditBlock ? ' --audit-block ' + st.auditBlock : '') + '`') +
       '; progress note path ' + JOB + '/runs/' + label + '-progress.md.',
@@ -273,7 +274,7 @@ async function buildRound(st, round, previous, best) {
   if (st.build) return st.build(st, round, previous, best)
   let build = null, cont = null
   for (let part = 0; part <= MAX_CONTINUES; part++) {
-    build = await run(st.id + ' build r' + round + (part ? ' part ' + part : ''), buildPrompt(st, round, previous, best, cont), BUILD,
+    build = await run(st.id + ' build r' + round + (part ? ' part ' + part : ''), buildPrompt(st, round, previous, best, cont, part === MAX_CONTINUES), BUILD,
       { writer: true, effort: buildEffort(st.id, round) })
     if (build?.status !== 'continue') return build
     cont = build.progress || JOB + '/runs/' + st.id + '-r' + pad(round) + '-progress.md'
@@ -343,6 +344,9 @@ async function visualStage(st) {
   let best, previous, noImprovement = 0, drops = 0
   for (let round = 0; round <= P.rounds; round++) {
     const build = await buildRound(st, round, previous, best)
+    if (build?.status === 'continue') {
+      return stop(st, 'builder still unfinished after ' + MAX_CONTINUES + ' continuations; progress: ' + (build.progress || 'none'), 'capped')
+    }
     if (build?.status !== 'ok' || !build.capture?.sheet || !build.capture.manifest || !build.snapshot || !build.request) {
       return stop(st, build?.summary || 'missing verified build, capture, or snapshot')
     }

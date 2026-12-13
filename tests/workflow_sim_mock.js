@@ -7,6 +7,7 @@ const agent = async (prompt, o) => {
   if (l === 'creative direction') return { direction: 'direction.md' }
   if (l.startsWith('research ')) return { category: 'x', file: 'f', items: [] }
   if (l.startsWith('normalize ')) return { assetId: 'a', ok: true, manifest: 'm' }
+  if (SCN === 'capped' && l.startsWith('lighting build r0')) return { status: 'continue', summary: 's', progress: 'progress.md' }
   if (l.includes(' build r') || l.includes('curation')) return { status: 'ok', summary: 's', capture: { sheet: 's.png', manifest: 'm.json', runtimeViews: ['w.jpg'] },
     precheck: { ok: !(SCN === 'precheck' && l.startsWith('lighting build r0')), blockers: 1, file: 'precheck.json', issues: [{ severity: 'blocker', view: 'v', evidence: 'magenta' }] },
     auditOk: true, snapshot: 'snap', request: 'req.json',

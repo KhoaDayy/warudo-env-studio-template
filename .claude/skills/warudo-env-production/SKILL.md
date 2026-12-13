@@ -34,7 +34,7 @@ Reuse `envName` to resume from `EnvJobs/<envName>/state.json`.
 
 ## Cost rules
 
-Two earlier jobs used ~1.7B input tokens, almost all of it context re-read by long sessions. The workflow therefore runs
+Most of a job's token cost is context that long sessions re-read, so the workflow runs
 fresh short agents per round, gives each one only its spec (`scripts/spec.py <stage> --for build|review|close|section`,
 always under 4 KB), keeps bookkeeping in scripts (`gate.py` precheck/request/close/status, `snapshot.py`, `state.py`)
 and reviews contact sheets before single views. Keep it that way when you work outside the workflow: no long single

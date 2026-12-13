@@ -29,7 +29,7 @@ lighting -> vfx -> optimization -> export (+ Warudo validation) -> report
 - Resume: run the workflow again with the same `envName`; use `only` to redo a stage.
 - Tests: `uv run python -I tests/test_harness.py`
 
-## Hard rules (full list in SKILL.md)
+## Hard rules
 - MCP first: Unity through `unity-mcp` (`env_harness`, `batch_execute`, `manage_*`), Warudo through `warudo` MCP,
   Blender only headless or through a `blender` MCP; sculta (`scripts/sculta_build.py`) is an optional modeler
   (`modeler:"sculta"`).
